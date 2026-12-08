@@ -58,12 +58,18 @@ class FileExportSource(SapSource):
         self.column_map = cfg.get("column_map", {})
 
     def _read(self, name: str) -> pd.DataFrame:
-        path = self.folder / name
-        if not path.exists():
-            raise FileNotFoundError(f"SAP export not found: {path}")
-        if path.suffix.lower() in (".xlsx", ".xls"):
-            return pd.read_excel(path, dtype=str)
-        return pd.read_csv(path, dtype=str, keep_default_na=False)
+        # Read each export once per run - a multi-company run filters the same file many times
+        if not hasattr(self, "_cache"):
+            self._cache = {}
+        if name not in self._cache:
+            path = self.folder / name
+            if not path.exists():
+                raise FileNotFoundError(f"SAP export not found: {path}")
+            if path.suffix.lower() in (".xlsx", ".xls"):
+                self._cache[name] = pd.read_excel(path, dtype=str)
+            else:
+                self._cache[name] = pd.read_csv(path, dtype=str, keep_default_na=False)
+        return self._cache[name]
 
     def get_line_items(self, company_code, year, period_to):
         df = _standardise(self._read(self.items_pattern.format(year=year)),

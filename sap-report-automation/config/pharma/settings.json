@@ -1,0 +1,35 @@
+{
+  "report_name": "Affiliate_PL",
+  "report_spec": "pharma",
+  "group_name": "Meridian Pharma APAC (fictional)",
+  "company_code": "ALL",
+  "companies": {
+    "MY01": {"name": "Meridian Pharma (Malaysia) Sdn Bhd", "currency": "MYR"},
+    "SG01": {"name": "Meridian Pharma Singapore Pte Ltd", "currency": "SGD"},
+    "TH01": {"name": "Meridian Pharma (Thailand) Co Ltd", "currency": "THB"},
+    "ID01": {"name": "PT Meridian Pharma Indonesia", "currency": "IDR"},
+    "PH01": {"name": "Meridian Pharma Philippines Inc", "currency": "PHP"},
+    "VN01": {"name": "Meridian Pharma Vietnam Co Ltd", "currency": "VND"}
+  },
+  "pl_gl_range": [400000, 699999],
+
+  "source": {
+    "type": "file_export",
+    "folder": "mock_sap/pharma_exports",
+    "line_items_file": "FAGLL03_{year}.csv",
+    "balances_file": "FAGLB03_{year}.csv",
+    "column_map": {},
+    "secrets": []
+  },
+
+  "template": "templates/Pharma_Affiliate_PL_Template_v1.xlsx",
+  "mapping": "config/pharma/mapping.xlsx",
+
+  "output_dir": "output/pharma",
+  "raw_dir": "data/raw/pharma",
+  "log_dir": "logs",
+
+  "tolerance": 1.0,
+
+  "delivery": {"mode": "local", "open_after_run": false, "email_to": []}
+}

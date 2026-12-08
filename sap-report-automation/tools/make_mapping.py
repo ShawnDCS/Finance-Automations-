@@ -5,15 +5,31 @@ which report line, and which cost centres belong to which department.
 In real life you build it together with finance from SAP's chart of accounts
 (SKA1/SKAT) and cost-centre master (CSKS/CSKT).
 
-Usage:  python tools/make_mapping.py
+Usage:  python tools/make_mapping.py [--scenario basic|pharma]
 """
+import argparse
+import sys
 from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "config" / "mapping.xlsx"
+OUTS = {"basic": ROOT / "config" / "mapping.xlsx",
+        "pharma": ROOT / "config" / "pharma" / "mapping.xlsx"}
+
+# Pharma affiliate chart of accounts -> report lines (agreed with finance)
+PHARMA_GL_MAPPING = [
+    (400000, 449999, "Gross sales", -1, "Gross invoiced sales, all channels"),
+    (450000, 499999, "Gross-to-net deductions", 1, "Rebates, chargebacks, returns, trade discounts"),
+    (500000, 599999, "Cost of goods sold", 1, "Standard cost, PPV, expiry write-offs, inbound freight"),
+    (610000, 619999, "Selling & marketing", 1, "Field force, incentives, HCP engagement, samples, promotion"),
+    (620000, 629999, "Medical & regulatory affairs", 1, "Medical affairs, registrations, pharmacovigilance"),
+    (630000, 639999, "Research & development", 1, "Local clinical trials, investigators, CROs"),
+    (640000, 649999, "Distribution & logistics", 1, "3PL, cold chain, outbound freight, supply chain staff"),
+    (650000, 659999, "General & administrative", 1, "Finance, HR, IT, legal, rent, insurance"),
+    (660000, 669999, "Depreciation & amortisation", 1, "PPE depreciation, software amortisation"),
+]
 
 # GL_From, GL_To, Report line, Sign, Notes
 # Sign: SAP stores credits as negative. Revenue is a credit, so Sign = -1 flips it positive.
@@ -57,13 +73,22 @@ def sheet(wb, title, headers, rows, widths):
     return ws
 
 
-def build():
+def build(scenario="basic"):
+    if scenario == "pharma":
+        sys.path.insert(0, str(ROOT / "mock_sap"))
+        import pharma_master as M
+        gl_rows = PHARMA_GL_MAPPING
+        cc_rows = [(M.cc_code(co, s), d[0], f"{co} {d[1]}")
+                   for co in M.COMPANIES for s, d in M.COST_CENTRES.items()]
+    else:
+        gl_rows, cc_rows = GL_MAPPING, CC_MAPPING
+    out = OUTS[scenario]
     wb = Workbook()
     wb.remove(wb.active)
     sheet(wb, "GL_Mapping", ["GL_From", "GL_To", "Report_Line", "Sign", "Notes"],
-          GL_MAPPING, [12, 12, 28, 8, 45])
+          gl_rows, [12, 12, 30, 8, 55])
     sheet(wb, "CostCentre_Mapping", ["Cost_Centre", "Department", "Description"],
-          CC_MAPPING, [14, 14, 30])
+          cc_rows, [14, 22, 36])
     rd = wb.create_sheet("README")
     for line in [
         "How to maintain this file",
@@ -76,10 +101,12 @@ def build():
         rd.append([line])
     rd["A1"].font = Font(name="Arial", bold=True, size=12)
     rd.column_dimensions["A"].width = 100
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    wb.save(OUT)
-    print(f"Mapping written: {OUT.relative_to(ROOT)}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(out)
+    print(f"Mapping written: {out.relative_to(ROOT)} ({len(gl_rows)} GL ranges, {len(cc_rows)} cost centres)")
 
 
 if __name__ == "__main__":
-    build()
+    p = argparse.ArgumentParser()
+    p.add_argument("--scenario", default="basic", choices=list(OUTS))
+    build(p.parse_args().scenario)

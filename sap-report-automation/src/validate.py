@@ -22,7 +22,7 @@ def _fmt(x):
 
 def check_template(template_path: Path) -> Check:
     """Is the template still the layout the code was built for?"""
-    name = "Template structure matches spec " + spec.TEMPLATE_VERSION
+    name = f"Template structure matches spec {spec.NAME} {spec.TEMPLATE_VERSION}"
     try:
         wb = load_workbook(template_path)
     except Exception as e:  # noqa: BLE001
@@ -37,9 +37,12 @@ def check_template(template_path: Path) -> Check:
                for i in range(len(spec.SUMMARY_HEADERS))]
         if hdr != spec.SUMMARY_HEADERS:
             problems.append(f"P&L headers {hdr} != {spec.SUMMARY_HEADERS}")
-        for r, label, _ in spec.REPORT_ROWS:
+        for r, label, _, _ in spec.REPORT_ROWS:
             if (ps[f"A{r}"].value or "") != label:
                 problems.append(f"row {r} is '{ps[f'A{r}'].value}', expected '{label}'")
+        stamped = wb["Cover"][spec.COVER_CELLS["template_version"]].value
+        if stamped != f"{spec.NAME} {spec.TEMPLATE_VERSION}":
+            problems.append(f"template is '{stamped}', settings expect '{spec.NAME} {spec.TEMPLATE_VERSION}'")
         dh = [wb["Data"].cell(row=1, column=i + 1).value for i in range(len(spec.DATA_HEADERS))]
         if dh != spec.DATA_HEADERS:
             problems.append(f"Data headers {dh} != {spec.DATA_HEADERS}")
@@ -48,7 +51,7 @@ def check_template(template_path: Path) -> Check:
     return Check(name, "PASS", f"{len(spec.SHEETS)} sheets, headers and {len(spec.REPORT_ROWS)} rows as expected")
 
 
-def run_data_checks(items, balances, mapped, data_rows, period, settings) -> list:
+def run_data_checks(items, balances, mapped, data_rows, period, settings, currency) -> list:
     tol = settings["tolerance"]
     checks = []
 
@@ -59,9 +62,9 @@ def run_data_checks(items, balances, mapped, data_rows, period, settings) -> lis
 
     # 2. Single currency
     cur = sorted(items["WAERS"].unique())
-    ok = cur == [settings["currency"]]
+    ok = cur == [currency]
     checks.append(Check("Single expected currency", "PASS" if ok else "FAIL",
-                        f"Found {cur}, expected {settings['currency']}"))
+                        f"Found {cur}, expected {currency}"))
 
     # 3. Every document balances (catches half-extracted documents)
     by_doc = items.groupby("BELNR")["SIGNED"].sum().round(2)

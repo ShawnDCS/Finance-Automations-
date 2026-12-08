@@ -31,7 +31,7 @@ if getattr(sys, "frozen", False):
     ROOT = Path(sys.executable).resolve().parent
 else:
     ROOT = Path(__file__).resolve().parent
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 ICON = {"PASS": "OK  ", "WARN": "WARN", "FAIL": "FAIL"}
 
 
@@ -44,10 +44,82 @@ def setup_logging(settings, stamp):
     return logging.getLogger("pipeline")
 
 
+def companies_from(settings: dict) -> dict:
+    """{'MY01': {'name':…, 'currency':…}, …}; falls back to the single-company keys."""
+    comps = settings.get("companies")
+    if comps:
+        return comps
+    return {settings["company_code"]: {"name": settings.get("entity_name", ""),
+                                       "currency": settings["currency"]}}
+
+
+def run_company(cc, comp, year, month, period, settings, source, stamp, log):
+    """Run the full pipeline for one company code. Returns a summary dict."""
+    currency = comp["currency"]
+    log.info("--- %s %s (%s) ---", cc, comp.get("name", ""), currency)
+
+    # 1. EXTRACT
+    raw_items = source.get_line_items(cc, year, month)
+    raw_bal = source.get_balances(cc, year, month)
+    snap = ROOT / settings["raw_dir"] / period / stamp / cc   # audit trail of exactly what SAP gave us
+    snap.mkdir(parents=True, exist_ok=True)
+    raw_items.to_csv(snap / "line_items.csv", index=False)
+    raw_bal.to_csv(snap / "balances.csv", index=False)
+    log.info("Extracted %d line items, %d balance rows -> %s",
+             len(raw_items), len(raw_bal), snap.relative_to(ROOT))
+
+    # 2. TRANSFORM
+    items, bal = clean_line_items(raw_items), clean_balances(raw_bal)
+    gl_map, cc_map = load_mapping(ROOT / settings["mapping"])
+    mapped = map_pl(items, gl_map, cc_map, settings["pl_gl_range"])
+    data_rows = build_data_rows(mapped)
+    exp_op = expected_operating_profit(data_rows, year * 100 + month, year)
+    month_vals = spec.evaluate(data_rows[data_rows["Period"] == year * 100 + month]
+                               .groupby("Report line")["Amount"].sum().to_dict())
+    log.info("Mapped %d P&L lines into %d Data rows; expected %s month %.2f, YTD %.2f",
+             len(mapped), len(data_rows), spec.KPI_LABEL, *exp_op)
+
+    # 3. VALIDATE (data + template)
+    template = ROOT / settings["template"]
+    checks = [check_template(template)]
+    checks += run_data_checks(items, bal, mapped, data_rows, month, settings, currency)
+
+    # 4. LOAD into template
+    out_name = f"{cc}_{settings['report_name']}_{period}.xlsx"
+    tmp_out = ROOT / settings["output_dir"] / "_work" / out_name
+    cover = {"company_code": cc, "period": year * 100 + month, "fiscal_year": year,
+             "currency": currency, "entity_name": comp.get("name", ""),
+             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+             "source": source.describe(), "validation_status": "PENDING"}
+    write_report(template, tmp_out, data_rows, cover, checks, exp_op)
+
+    # 4b. Formula self-check on the finished file
+    checks.append(recalc_check(tmp_out, settings["tolerance"]))
+    status = overall_status(checks)
+    update_after_recalc(tmp_out, checks, status)
+
+    # 5. DELIVER + LOG
+    dest = deliver(tmp_out, status, settings, ROOT)
+    for c in checks:
+        log.info("  [%s] %-45s %s", ICON[c.status], c.name, c.detail)
+    log.info("RESULT %s: %s -> %s", cc, status, dest.relative_to(ROOT))
+    log_run(ROOT, settings, {"period": period, "company": cc, "status": status,
+                             "output": str(dest.relative_to(ROOT)),
+                             "line_items": len(raw_items),
+                             "kpi_month": exp_op[0], "kpi_ytd": exp_op[1],
+                             "failed_checks": [c.name for c in checks if c.status == "FAIL"]})
+    first_line = spec.DATA_LINES[0]
+    return {"company": cc, "currency": currency, "lines": len(raw_items),
+            "top_line": month_vals.get(first_line, 0.0),
+            "kpi_month": exp_op[0], "kpi_ytd": exp_op[1], "status": status,
+            "file": dest.relative_to(ROOT)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--period", help="YYYY-MM, e.g. 2026-11 (default: previous month)")
     ap.add_argument("--settings", default="config/settings.json")
+    ap.add_argument("--company", help="Company code, or ALL (default: settings company_code)")
     ap.add_argument("--open", action="store_true")
     ap.add_argument("--version", action="version", version=f"sap-report-automation {__version__}")
     a = ap.parse_args()
@@ -65,81 +137,62 @@ def main():
         print(f"Settings file not found: {settings_path}")
         return 2
     settings = json.loads(settings_path.read_text())
+    spec.use(settings.get("report_spec", "basic"))
     if a.open:
         settings.setdefault("delivery", {})["open_after_run"] = True
+
+    comps = companies_from(settings)
+    wanted = (a.company or settings.get("company_code") or next(iter(comps))).upper()
+    if wanted == "ALL":
+        targets = list(comps)
+    elif wanted in comps:
+        targets = [wanted]
+    else:
+        print(f"Unknown company '{wanted}'. Known: {', '.join(comps)} or ALL")
+        return 2
+
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     log = setup_logging(settings, stamp)
-    cc = settings["company_code"]
-    log.info("=== %s %s, period %s (v%s) ===", settings["report_name"], cc, a.period, __version__)
+    log.info("=== %s [%s spec], period %s, companies %s (v%s) ===", settings["report_name"],
+             spec.NAME, a.period, ",".join(targets), __version__)
 
-    try:
-        # 0. PRE-FLIGHT: credentials present? (fail fast with a clear message)
-        missing = [s for s in required_secrets(settings) if not has_secret(s)]
-        if missing:
-            log.error("Missing credentials %s. Run: python -m src.credentials set %s",
-                      missing, missing[0])
-            log_run(ROOT, settings, {"period": a.period, "status": "CRASH",
-                                     "error": f"missing credentials {missing}"})
-            return 2
-
-        # 1. EXTRACT
-        source = get_source(ROOT, settings)
-        log.info("Extract from: %s", source.describe())
-        raw_items = source.get_line_items(cc, year, month)
-        raw_bal = source.get_balances(cc, year, month)
-        snap = ROOT / settings["raw_dir"] / a.period / stamp      # audit trail of exactly what SAP gave us
-        snap.mkdir(parents=True, exist_ok=True)
-        raw_items.to_csv(snap / "line_items.csv", index=False)
-        raw_bal.to_csv(snap / "balances.csv", index=False)
-        log.info("Extracted %d line items, %d balance rows -> %s",
-                 len(raw_items), len(raw_bal), snap.relative_to(ROOT))
-
-        # 2. TRANSFORM
-        items, bal = clean_line_items(raw_items), clean_balances(raw_bal)
-        gl_map, cc_map = load_mapping(ROOT / settings["mapping"])
-        mapped = map_pl(items, gl_map, cc_map, settings["pl_gl_range"])
-        data_rows = build_data_rows(mapped)
-        exp_op = expected_operating_profit(data_rows, year * 100 + month, year)
-        log.info("Mapped %d P&L lines into %d Data rows; expected OP month %.2f, YTD %.2f",
-                 len(mapped), len(data_rows), *exp_op)
-
-        # 3. VALIDATE (data + template)
-        template = ROOT / settings["template"]
-        checks = [check_template(template)]
-        checks += run_data_checks(items, bal, mapped, data_rows, month, settings)
-
-        # 4. LOAD into template
-        out_name = f"{cc}_{settings['report_name']}_{a.period}.xlsx"
-        tmp_out = ROOT / settings["output_dir"] / "_work" / out_name
-        cover = {"company_code": cc, "period": year * 100 + month, "fiscal_year": year,
-                 "currency": settings["currency"],
-                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-                 "template_version": spec.TEMPLATE_VERSION, "source": source.describe(),
-                 "validation_status": "PENDING"}
-        write_report(template, tmp_out, data_rows, cover, checks, exp_op)
-
-        # 4b. Formula self-check on the finished file
-        checks.append(recalc_check(tmp_out, settings["tolerance"]))
-        status = overall_status(checks)
-        update_after_recalc(tmp_out, checks, status)
-
-        # 5. DELIVER + LOG
-        dest = deliver(tmp_out, status, settings, ROOT)
-        log.info("Checks:")
-        for c in checks:
-            log.info("  [%s] %-45s %s", ICON[c.status], c.name, c.detail)
-        log.info("RESULT: %s -> %s", status, dest.relative_to(ROOT))
-        log_run(ROOT, settings, {"period": a.period, "status": status,
-                                 "output": str(dest.relative_to(ROOT)),
-                                 "line_items": len(raw_items),
-                                 "op_month": exp_op[0], "op_ytd": exp_op[1],
-                                 "failed_checks": [c.name for c in checks if c.status == "FAIL"]})
-        return 1 if status == "FAIL" else 0
-
-    except Exception as e:  # noqa: BLE001
-        log.error("Pipeline crashed: %s\n%s", e, traceback.format_exc())
-        log_run(ROOT, settings, {"period": a.period, "status": "CRASH", "error": str(e)})
+    # 0. PRE-FLIGHT: credentials present? (fail fast with a clear message)
+    missing = [s for s in required_secrets(settings) if not has_secret(s)]
+    if missing:
+        log.error("Missing credentials %s. Run: python -m src.credentials set %s",
+                  missing, missing[0])
+        log_run(ROOT, settings, {"period": a.period, "status": "CRASH",
+                                 "error": f"missing credentials {missing}"})
         return 2
+
+    source = get_source(ROOT, settings)
+    log.info("Extract from: %s", source.describe())
+    results, crashed = [], []
+    for cc in targets:
+        try:
+            results.append(run_company(cc, comps[cc], year, month, a.period, settings,
+                                       source, stamp, log))
+        except Exception as e:  # noqa: BLE001 - one company failing must not stop the others
+            log.error("Pipeline crashed for %s: %s\n%s", cc, e, traceback.format_exc())
+            log_run(ROOT, settings, {"period": a.period, "company": cc, "status": "CRASH",
+                                     "error": str(e)})
+            crashed.append(cc)
+
+    if len(targets) > 1:
+        log.info("=== SUMMARY %s ===", a.period)
+        log.info("  %-6s %-4s %9s %20s %20s %20s  %s", "Co.", "Cur", "Lines",
+                 f"{spec.DATA_LINES[0]} (m)", f"{spec.KPI_LABEL} (m)", f"{spec.KPI_LABEL} YTD",
+                 "Status")
+        for r in results:
+            log.info("  %-6s %-4s %9s %20s %20s %20s  %s", r["company"], r["currency"],
+                     f"{r['lines']:,}", f"{r['top_line']:,.0f}", f"{r['kpi_month']:,.0f}",
+                     f"{r['kpi_ytd']:,.0f}", r["status"])
+        for cc in crashed:
+            log.info("  %-6s CRASHED - see log above", cc)
+
+    if crashed:
+        return 2
+    return 1 if any(r["status"] == "FAIL" for r in results) else 0
 
 
 if __name__ == "__main__":

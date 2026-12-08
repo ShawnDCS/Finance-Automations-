@@ -1,52 +1,18 @@
-"""Single source of truth for the report layout.
+"""The active report layout ("spec").
 
-The template builder, the validation step and the pipeline's own
-"expected numbers" calculation all read from here, so they cannot drift apart.
-If finance changes the template layout, update this file and bump TEMPLATE_VERSION.
+Each report type lives in src/specs/<name>.py (rows, departments, template file, version).
+`use(name)` loads one into this module, so the template builder, the validation step and
+the pipeline's own KPI calculation all read the same definition and cannot drift apart.
+
+Cell positions on Cover / Checks / Data are shared by every spec (defined below).
+If finance changes a template layout, update its spec file and bump TEMPLATE_VERSION.
 """
+import importlib
 
-TEMPLATE_VERSION = "v1"
-
-# Sheet names the finance template must contain
+# ---------- shared by every spec ----------
 SHEETS = ["Cover", "P&L Summary", "Checks", "Data"]
-
-# Departments = columns on the P&L Summary sheet (B..D), in order
-DEPARTMENTS = ["Sales", "Operations", "Admin"]
-
 SUMMARY_HEADER_ROW = 5
-SUMMARY_HEADERS = ["Report line", *DEPARTMENTS, "Total (month)", "YTD total"]
-
-# (row number, label, kind)
-#   data    -> pulled from the Data sheet with SUMIFS
-#   formula -> calculated from other rows inside the template
-#   blank   -> spacer row
-REPORT_ROWS = [
-    (6, "Revenue", "data"),
-    (7, "Cost of sales", "data"),
-    (8, "Gross profit", "formula"),
-    (9, "", "blank"),
-    (10, "Staff costs", "data"),
-    (11, "Rent", "data"),
-    (12, "Utilities", "data"),
-    (13, "Marketing", "data"),
-    (14, "Depreciation", "data"),
-    (15, "Other operating expenses", "data"),
-    (16, "Total operating expenses", "formula"),
-    (17, "", "blank"),
-    (18, "Operating profit", "formula"),
-    (19, "Operating margin", "formula"),
-]
-
-DATA_LINES = [label for _, label, kind in REPORT_ROWS if kind == "data"]
-OPEX_LINES = ["Staff costs", "Rent", "Utilities", "Marketing", "Depreciation",
-              "Other operating expenses"]
-OPERATING_PROFIT_ROW = 18
-
-# Data sheet columns (row 1 = headers, data from row 2)
-DATA_HEADERS = ["Period", "Department", "Report line", "Amount", "GL account",
-                "Cost centre"]
-
-# Cover sheet input cells written by the pipeline
+DATA_HEADERS = ["Period", "Department", "Report line", "Amount", "GL account", "Cost centre"]
 COVER_CELLS = {
     "company_code": "B4",
     "period": "B5",          # numeric YYYYMM, e.g. 202611 - the formulas key off this
@@ -56,9 +22,8 @@ COVER_CELLS = {
     "template_version": "B9",
     "source": "B10",
     "validation_status": "B11",
+    "entity_name": "B12",
 }
-
-# Checks sheet layout
 CHECKS_HEADER_ROW = 3
 CHECKS_FIRST_ROW = 4
 RECON_CELLS = {
@@ -70,10 +35,39 @@ RECON_CELLS = {
     "diff_ytd": "G9",
 }
 
+# ---------- filled by use() ----------
+NAME = TEMPLATE_VERSION = TEMPLATE_FILE = TITLE = SUMMARY_TITLE = SUMMARY_NOTE = KPI_LABEL = None
+DEPARTMENTS, REPORT_ROWS, SUMMARY_HEADERS, DATA_LINES = [], [], [], []
+OPERATING_PROFIT_ROW = None
+
+
+def use(name: str = "basic"):
+    """Activate a spec by name (src/specs/<name>.py)."""
+    mod = importlib.import_module(f"src.specs.{name}")
+    g = globals()
+    for key in ("NAME", "TEMPLATE_VERSION", "TEMPLATE_FILE", "TITLE", "SUMMARY_TITLE",
+                "SUMMARY_NOTE", "DEPARTMENTS", "REPORT_ROWS", "KPI_LABEL"):
+        g[key] = getattr(mod, key)
+    g["SUMMARY_HEADERS"] = ["Report line", *DEPARTMENTS, "Total (month)", "YTD total"]
+    g["DATA_LINES"] = [label for _, label, kind, _ in REPORT_ROWS if kind == "data"]
+    g["OPERATING_PROFIT_ROW"] = next(r for r, label, _, _ in REPORT_ROWS if label == KPI_LABEL)
+    return mod
+
+
+def evaluate(line_totals: dict) -> dict:
+    """Evaluate every calc / ratio row from data-line totals - same arithmetic as the template."""
+    v = {label: line_totals.get(label, 0.0) for label in DATA_LINES}
+    for _, label, kind, expr in REPORT_ROWS:
+        if kind == "calc":
+            v[label] = sum(sign * v[ref] for sign, ref in expr)
+        elif kind == "ratio":
+            num, den = expr
+            v[label] = 0.0 if v[den] == 0 else v[num] / v[den]
+    return v
+
 
 def operating_profit(line_totals: dict) -> float:
-    """Same arithmetic as the template formulas, done in Python."""
-    rev = line_totals.get("Revenue", 0.0)
-    cos = line_totals.get("Cost of sales", 0.0)
-    opex = sum(line_totals.get(l, 0.0) for l in OPEX_LINES)
-    return rev - cos - opex
+    return evaluate(line_totals)[KPI_LABEL]
+
+
+use("basic")   # default so imports work before settings are read

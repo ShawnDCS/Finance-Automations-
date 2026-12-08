@@ -5,3 +5,4 @@ data/raw/*
 logs/*
 !logs/.gitkeep
 output/
+mock_sap/pharma_exports/

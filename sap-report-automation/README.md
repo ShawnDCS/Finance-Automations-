@@ -39,6 +39,17 @@ that check shows WARN and Excel calculates the file when you open it.
 
 ---
 
+### Scenarios
+
+| Scenario | Setup | Run | Scale |
+|---|---|---|---|
+| **basic** (default) | `python setup_demo.py` | `python run_report.py --period 2026-11` | 1 company (MY01, MYR), 660 line items |
+| **pharma** | `python setup_demo.py --scenario pharma` | `python run_report.py --settings config/pharma/settings.json --period 2026-11 --company ALL` | Fictional *Meridian Pharma APAC*: 6 affiliates (MY, SG, TH, ID, PH, VN), 6 currencies, 126 cost centres, ~485k line items |
+
+Add `--inject-errors` to either setup to see blocked reports. In the pharma run, problems are planted in
+MY01 and TH01 only: those two go to `output/pharma/failed/`, and the other four affiliates still deliver.
+`--company MY01` runs a single affiliate. A multi-company run ends with a summary table in the log.
+
 ## 2. Architecture
 
 ```
@@ -55,7 +66,7 @@ that check shows WARN and Excel calculates the file when you open it.
 | 4 Load | `src/write_excel.py` | Copies the template, writes only the hidden **Data** sheet, the Cover inputs and the Checks sheet. All formatting and formulas come from the template |
 | 4b Self-check | `src/recalc_check.py` | Calculates the finished file and confirms the template formulas give the same operating profit as Python did independently |
 | 5 Deliver | `src/deliver.py` | PASS → `output/`, FAIL → `output/failed/`. Appends to `logs/run_history.jsonl` |
-| Layout spec | `src/report_spec.py` | Single source of truth for the template layout: sheets, headers, rows, cells |
+| Layout spec | `src/report_spec.py` + `src/specs/<name>.py` | The template layout per report type (rows, departments, formulas as `calc`/`ratio` rows). Chosen by `report_spec` in settings |
 
 ### Project layout
 ```

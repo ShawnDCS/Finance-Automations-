@@ -2,6 +2,19 @@
 
 Record every change to code, template or mapping here: what, why, who approved.
 
+## [0.3.0] - 2026-12-08
+### Added
+- Pluggable report specs (`src/specs/basic.py`, `src/specs/pharma.py`); `report_spec` in settings picks one.
+  Formula rows are declared as `calc` / `ratio` and the template builder, validation and Python KPI all use them
+- Pharma scenario: fictional Meridian Pharma APAC, 6 affiliates, 6 currencies, 126 cost centres, ~485k line items
+  (`setup_demo.py --scenario pharma`), pharma P&L template (gross-to-net, functional opex, EBIT), pharma mapping
+- Multi-company runs: `--company <code>|ALL`, per-company currency check, entity name on the Cover sheet,
+  summary table, one company crashing does not stop the others
+- Template check now also verifies the template's spec name and version (Cover!B9)
+### Changed
+- SAP exports are read once per run (cached) instead of once per company
+- Raw snapshots stored per company: `data/raw/<period>/<run>/<company>/`
+
 ## [0.2.0] - 2026-12-08
 ### Added
 - Double-click launchers `Run_Report.command` (Mac) and `Run_Report.bat` (Windows), with self-setup on first run
