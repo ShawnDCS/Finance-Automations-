@@ -1,0 +1,37 @@
+{
+  "report_name": "PL_Report",
+  "company_code": "MY01",
+  "currency": "MYR",
+  "pl_gl_range": [400000, 899999],
+
+  "source": {
+    "type": "file_export",
+    "folder": "mock_sap/exports",
+    "line_items_file": "FAGLL03_{year}.csv",
+    "balances_file": "FAGLB03_{year}.csv",
+    "column_map": {},
+    "secrets": []
+  },
+
+  "_example_rfc_source": {
+    "type": "rfc",
+    "connection": {"ashost": "sap-host.company.local", "sysnr": "00", "client": "100",
+                   "user": "SVC_RPT_AUTO"},
+    "secrets": ["sap_password"]
+  },
+
+  "template": "templates/Finance_Monthly_PL_Template_v1.xlsx",
+  "mapping": "config/mapping.xlsx",
+
+  "output_dir": "output",
+  "raw_dir": "data/raw",
+  "log_dir": "logs",
+
+  "tolerance": 0.01,
+
+  "delivery": {
+    "mode": "local",
+    "open_after_run": false,
+    "email_to": []
+  }
+}
