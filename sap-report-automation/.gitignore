@@ -6,3 +6,8 @@ logs/*
 !logs/.gitkeep
 output/
 mock_sap/pharma_exports/
+build/
+dist/
+*.spec
+*.app/
+Finance Report Automation/

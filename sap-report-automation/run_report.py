@@ -25,23 +25,50 @@ from src.transform import (build_data_rows, clean_balances, clean_line_items,
 from src.validate import check_template, overall_status, run_data_checks
 from src.write_excel import update_after_recalc, write_report
 
-# When packaged as an .exe (PyInstaller), config/templates/output live next to the .exe,
-# not inside the bundle - so finance can update the template and mapping without a rebuild.
-if getattr(sys, "frozen", False):
-    ROOT = Path(sys.executable).resolve().parent
-else:
-    ROOT = Path(__file__).resolve().parent
-__version__ = "0.3.0"
+def find_root() -> Path:
+    """Project folder = the one holding config/. When packaged (.exe / .app) the bundle sits
+    inside or next to that folder, so finance can update templates and mappings without a rebuild."""
+    start = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve()
+    for folder in [start.parent, *start.parents]:
+        if (folder / "config").is_dir():
+            return folder
+    return start.parent
+
+
+ROOT = find_root()          # the desktop app may point this at another project folder
+LAST_RUN = {"results": [], "crashed": []}
+__version__ = "0.4.0"
 ICON = {"PASS": "OK  ", "WARN": "WARN", "FAIL": "FAIL"}
 
 
+def rel(path: Path):
+    """Path shown relative to the project when inside it, absolute otherwise."""
+    try:
+        return path.relative_to(ROOT)
+    except ValueError:
+        return path
+
+
 def setup_logging(settings, stamp):
+    """(Re)attach this run's file + console handlers. Safe to call once per run in one process
+    (the desktop app runs many reports without restarting); other handlers are left alone."""
     log_dir = ROOT / settings["log_dir"]
     log_dir.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
-                        handlers=[logging.FileHandler(log_dir / f"run_{stamp}.log"),
-                                  logging.StreamHandler(sys.stdout)])
-    return logging.getLogger("pipeline")
+    log = logging.getLogger("pipeline")
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    for h in [h for h in log.handlers if getattr(h, "_run_handler", False)]:
+        log.removeHandler(h)
+        h.close()
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    handlers = [logging.FileHandler(log_dir / f"run_{stamp}.log")]
+    if sys.stdout is not None:            # a windowed app has no console
+        handlers.append(logging.StreamHandler(sys.stdout))
+    for h in handlers:
+        h.setFormatter(fmt)
+        h._run_handler = True
+        log.addHandler(h)
+    return log
 
 
 def companies_from(settings: dict) -> dict:
@@ -66,7 +93,7 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
     raw_items.to_csv(snap / "line_items.csv", index=False)
     raw_bal.to_csv(snap / "balances.csv", index=False)
     log.info("Extracted %d line items, %d balance rows -> %s",
-             len(raw_items), len(raw_bal), snap.relative_to(ROOT))
+             len(raw_items), len(raw_bal), rel(snap))
 
     # 2. TRANSFORM
     items, bal = clean_line_items(raw_items), clean_balances(raw_bal)
@@ -102,9 +129,9 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
     dest = deliver(tmp_out, status, settings, ROOT)
     for c in checks:
         log.info("  [%s] %-45s %s", ICON[c.status], c.name, c.detail)
-    log.info("RESULT %s: %s -> %s", cc, status, dest.relative_to(ROOT))
+    log.info("RESULT %s: %s -> %s", cc, status, rel(dest))
     log_run(ROOT, settings, {"period": period, "company": cc, "status": status,
-                             "output": str(dest.relative_to(ROOT)),
+                             "output": str(rel(dest)),
                              "line_items": len(raw_items),
                              "kpi_month": exp_op[0], "kpi_ytd": exp_op[1],
                              "failed_checks": [c.name for c in checks if c.status == "FAIL"]})
@@ -112,17 +139,19 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
     return {"company": cc, "currency": currency, "lines": len(raw_items),
             "top_line": month_vals.get(first_line, 0.0),
             "kpi_month": exp_op[0], "kpi_ytd": exp_op[1], "status": status,
-            "file": dest.relative_to(ROOT)}
+            "file": rel(dest), "path": dest}
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--period", help="YYYY-MM, e.g. 2026-11 (default: previous month)")
     ap.add_argument("--settings", default="config/settings.json")
     ap.add_argument("--company", help="Company code, or ALL (default: settings company_code)")
+    ap.add_argument("--source-folder", help="Folder holding the SAP exports (overrides settings)")
+    ap.add_argument("--output-dir", help="Where reports are saved (overrides settings)")
     ap.add_argument("--open", action="store_true")
     ap.add_argument("--version", action="version", version=f"sap-report-automation {__version__}")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
 
     if not a.period:
         t = date.today()
@@ -138,6 +167,10 @@ def main():
         return 2
     settings = json.loads(settings_path.read_text())
     spec.use(settings.get("report_spec", "basic"))
+    if a.source_folder:
+        settings["source"]["folder"] = a.source_folder      # absolute paths win over ROOT
+    if a.output_dir:
+        settings["output_dir"] = a.output_dir
     if a.open:
         settings.setdefault("delivery", {})["open_after_run"] = True
 
@@ -178,6 +211,7 @@ def main():
                                      "error": str(e)})
             crashed.append(cc)
 
+    LAST_RUN.update(results=results, crashed=crashed)   # read by the desktop app
     if len(targets) > 1:
         log.info("=== SUMMARY %s ===", a.period)
         log.info("  %-6s %-4s %9s %20s %20s %20s  %s", "Co.", "Cur", "Lines",

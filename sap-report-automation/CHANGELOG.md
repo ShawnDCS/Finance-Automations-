@@ -2,6 +2,15 @@
 
 Record every change to code, template or mapping here: what, why, who approved.
 
+## [0.4.0] - 2026-12-09
+### Added
+- Desktop app (`app.py`, Tkinter) with report-type, company, period, data-folder and output-folder pickers,
+  a results table, live log, "Create demo data" button and remembered preferences
+- `app_core.py`: GUI-free logic (pack discovery, background runs, demo data) - tested headless
+- `build_mac.sh` (PyInstaller .app) and `build_windows.bat` (untested)
+- `run_report.py`: `--source-folder` and `--output-dir` overrides; callable as `main(argv)`;
+  safe logging for many runs in one process; project folder found by searching upwards for `config/`
+
 ## [0.3.0] - 2026-12-08
 ### Added
 - Pluggable report specs (`src/specs/basic.py`, `src/specs/pharma.py`); `report_spec` in settings picks one.

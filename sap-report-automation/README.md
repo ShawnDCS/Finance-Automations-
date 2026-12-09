@@ -50,6 +50,23 @@ Add `--inject-errors` to either setup to see blocked reports. In the pharma run,
 MY01 and TH01 only: those two go to `output/pharma/failed/`, and the other four affiliates still deliver.
 `--company MY01` runs a single affiliate. A multi-company run ends with a summary table in the log.
 
+### Desktop app (Mac now, Windows later)
+
+A one-window app for people who don't use the terminal: pick the report type, company (or ALL), period,
+SAP data folder and output folder, then **Run report**. Results show PASS/FAILED per company; double-click
+a row to open the report. **Create demo data** builds the mock SAP files if they're missing.
+
+| | Command |
+|---|---|
+| Try it from source | `python app.py` |
+| Build the Mac app | `./build_mac.sh` → `Finance Report Automation.app` in this folder |
+| Build the Windows app (untested) | `build_windows.bat` |
+
+The app reads report packs, templates and mappings from the **project folder** (the one with `config/`),
+so keep the built app inside it, and update templates or mappings without rebuilding. Window toolkit on Mac:
+`brew install python-tk@3.14` (the build script tells you if it's missing). Logic lives in `app_core.py`;
+`app.py` is only the window.
+
 ## 2. Architecture
 
 ```

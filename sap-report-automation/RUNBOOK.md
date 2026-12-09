@@ -9,7 +9,10 @@
 
 | Mac | Windows |
 |---|---|
-| Double-click **`Run_Report.command`** | Double-click **`Run_Report.bat`** |
+| Open **`Finance Report Automation.app`** (or double-click **`Run_Report.command`**) | Double-click **`Run_Report.bat`** |
+
+In the app: choose the report type, company (or ALL) and period, check the SAP data folder, then **Run report**.
+Each company shows PASS or FAILED; double-click a row to open its report.
 
 1. Type the period (e.g. `2026-11`) or press Enter for last month.
 2. Wait for one of three messages:
