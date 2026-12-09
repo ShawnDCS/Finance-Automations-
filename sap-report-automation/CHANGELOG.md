@@ -2,6 +2,17 @@
 
 Record every change to code, template or mapping here: what, why, who approved.
 
+## [0.5.1] - 2026-12-09
+### Changed - report layout and readability
+- Dashboard: amounts auto-scaled to k / m / bn (tiles and axes), Arial in charts, 11pt chart titles that no
+  longer overlap the plot, light gridlines, quarterly time labels, charts aligned to the KPI tile grid,
+  bar-chart axis at the bottom, tiles framed with a larger "This month" figure, opens at 90% zoom
+- Chart data moved from the Dashboard to labelled tables at the bottom of the Forecast sheet (no more ####)
+- Forecast: no freeze-pane line through the title, month labels instead of period numbers, blank (not "-")
+  where there is no prior year, no Excel error triangles
+- Checks: status centred and bold, wider wrapped detail column, rows sized to their text
+- Every sheet opens at cell A1; reports open on the Dashboard
+
 ## [0.5.0] - 2026-12-09
 ### Added
 - Forecast engine (`src/forecast.py`): Holt-Winters / Holt / run-rate by history length, 80% range,

@@ -46,12 +46,17 @@ def write_checks(ws, checks):
     for r in range(spec.CHECKS_FIRST_ROW, spec.CHECKS_FIRST_ROW + 40):
         for c in range(1, 4):
             ws.cell(row=r, column=c).value = None
+    ws.column_dimensions["A"].width = 44
+    ws.column_dimensions["B"].width = 10
+    ws.column_dimensions["C"].width = 80
     for i, chk in enumerate(checks):
         r = spec.CHECKS_FIRST_ROW + i
         for c, v in enumerate([chk.name, chk.status, chk.detail], start=1):
             cell = ws.cell(row=r, column=c, value=v)
-            cell.font = FONT
-            cell.alignment = Alignment(wrap_text=(c == 3), vertical="top")
+            cell.font = Font(name="Arial", size=10, bold=(c == 2))
+            cell.alignment = Alignment(wrap_text=(c == 3), vertical="top",
+                                       horizontal="center" if c == 2 else "left")
+        ws.row_dimensions[r].height = 15 * max(1, -(-len(chk.detail) // 88))
 
 
 def update_after_recalc(wb, out_path: Path, checks, status: str):

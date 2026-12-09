@@ -42,7 +42,7 @@ def find_root() -> Path:
 
 ROOT = find_root()          # the desktop app may point this at another project folder
 LAST_RUN = {"results": [], "crashed": []}
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 ICON = {"PASS": "OK  ", "WARN": "WARN", "FAIL": "FAIL"}
 
 
@@ -129,7 +129,7 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
     fc_cfg = settings.get("forecast", {})
     if fc_cfg.get("enabled", True):
         checks.append(add_forecast_and_dashboard(wb, cc, year, month, data_rows, settings,
-                                                 source, gl_map, cc_map, fc_cfg, log))
+                                                 source, gl_map, cc_map, fc_cfg, log, currency))
     finish_order(wb)
     wb.save(tmp_out)
 
@@ -156,7 +156,7 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
 
 
 def add_forecast_and_dashboard(wb, cc, year, month, data_rows, settings, source,
-                               gl_map, cc_map, fc_cfg, log) -> Check:
+                               gl_map, cc_map, fc_cfg, log, currency="") -> Check:
     """Loads prior years from SAP for history, builds the forecast, adds both sheets."""
     name = "Forecast baseline and dashboard"
     try:
@@ -171,7 +171,7 @@ def add_forecast_and_dashboard(wb, cc, year, month, data_rows, settings, source,
                 loaded.append(str(y))
         f = build_forecast(pd.concat(frames, ignore_index=True), year * 100 + month)
         refs = add_forecast_sheet(wb, f, year)
-        add_dashboard_sheet(wb, refs, year)
+        add_dashboard_sheet(wb, refs, year, currency)
         bt = ", ".join(f"{k} {v:.1f}%" for k, v in f.backtest_mape.items() if v is not None)
         detail = (f"{f.history_months} months of history (prior years: {', '.join(loaded) or 'none'}); "
                   f"{f.method}; backtest error {bt or 'n/a'}")

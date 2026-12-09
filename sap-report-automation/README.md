@@ -67,6 +67,10 @@ prior fiscal years read from the same SAP source (`forecast.history_years` in se
 **statistical baseline** from actuals only, to sit next to finance's own forecast, not to replace it.
 The forecast never blocks a report: problems show as WARN on the Checks sheet.
 
+**Layout standard:** one font (Arial) everywhere, dashboard amounts scaled to k/m/bn, charts aligned to the
+tile grid, no placeholder dashes or error triangles, every sheet opens at A1 and fits landscape A4 when printed.
+Keep to this for any new sheet (see the docstring in `src/dashboard.py`).
+
 Tiles and cost bars per report type: `DASHBOARD_TILES` / `DASHBOARD_BARS` in `src/specs/<name>.py`.
 
 ### Desktop app (Mac now, Windows later)
