@@ -38,5 +38,9 @@
     "mode": "local",
     "open_after_run": false,
     "email_to": []
+  },
+  "forecast": {
+    "enabled": true,
+    "history_years": 2
   }
 }

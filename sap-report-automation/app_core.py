@@ -140,7 +140,7 @@ def create_demo_data(root: Path, spec: str, inject_errors: bool, q: queue.Queue)
                 importlib.import_module("make_mapping").build("pharma" if spec == "pharma" else "basic")
                 gen = importlib.import_module(
                     "generate_pharma_data" if spec == "pharma" else "generate_mock_data")
-                gen.generate(2026, 11, inject_errors)
+                gen.generate_all(2026, 11, inject_errors)
             for line in buf.getvalue().splitlines():
                 q.put(("log", line))
             code = 0

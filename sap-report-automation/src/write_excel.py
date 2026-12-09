@@ -39,7 +39,7 @@ def write_report(template: Path, out_path: Path, data_rows, cover: dict, checks,
     write_checks(ck, checks)
 
     wb.calculation.fullCalcOnLoad = True         # Excel recalculates when the file is opened
-    wb.save(out_path)
+    return wb                                    # caller adds Forecast/Dashboard, then saves
 
 
 def write_checks(ws, checks):
@@ -54,8 +54,9 @@ def write_checks(ws, checks):
             cell.alignment = Alignment(wrap_text=(c == 3), vertical="top")
 
 
-def update_after_recalc(out_path: Path, checks, status: str):
-    wb = load_workbook(out_path)
+def update_after_recalc(wb, out_path: Path, checks, status: str):
+    """Writes the final checks into the SAME workbook object and saves again.
+    (Re-opening the file with openpyxl would silently drop the dashboard charts.)"""
     write_checks(wb["Checks"], checks)
     wb["Cover"][spec.COVER_CELLS["validation_status"]] = status
     wb.calculation.fullCalcOnLoad = True

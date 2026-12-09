@@ -102,11 +102,14 @@ def r(base, spread=0.08):
     return round(base * random.uniform(1 - spread, 1 + spread), 2)
 
 
-def generate(year, last_month, inject_errors):
-    random.seed(42)
+YEARLY_GROWTH = 1.07
+
+
+def generate(year, last_month, inject_errors, growth=1.0):
+    random.seed(42 + (year - 2026))          # 2026 keeps the original demo numbers
     w = DocWriter(year)
     for m in range(1, last_month + 1):
-        s = SEASONALITY[m]
+        s = SEASONALITY[m] * growth
         # --- Sales invoices (DR receivables / CR revenue) ---
         for cc, base in (("CC1100", 950_000), ("CC1200", 650_000)):
             for gl, share in ((400000, 0.75), (410000, 0.25)):
@@ -194,10 +197,18 @@ def generate(year, last_month, inject_errors):
           f"{', WITH injected errors' if inject_errors else ''})")
 
 
+def generate_all(year, last_month, inject_errors, history_years=2):
+    """Full prior years for forecasting history, then the current year to last_month."""
+    for y in range(year - history_years, year):
+        generate(y, 12, False, growth=YEARLY_GROWTH ** (y - year))
+    generate(year, last_month, inject_errors)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--year", type=int, default=2026)
     p.add_argument("--last-month", type=int, default=11)
     p.add_argument("--inject-errors", action="store_true")
+    p.add_argument("--history-years", type=int, default=2, help="full prior years to generate")
     a = p.parse_args()
-    generate(a.year, a.last_month, a.inject_errors)
+    generate_all(a.year, a.last_month, a.inject_errors, a.history_years)

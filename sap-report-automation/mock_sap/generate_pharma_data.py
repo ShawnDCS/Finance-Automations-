@@ -60,16 +60,19 @@ def last_day(year, month):
     return 28 if month == 2 else 30
 
 
-def generate(year, last_month, inject_errors):
+YEARLY_GROWTH = 1.06
+
+
+def generate(year, last_month, inject_errors, growth=1.0):
     t0 = time.time()
-    random.seed(2026)
+    random.seed(year)                        # 2026 keeps the original demo numbers
     L = Ledger()
     for co, (entity, cur, fx, size, dec) in M.COMPANIES.items():
         rnd = lambda x: round(x, dec)  # noqa: E731
         scale = fx * size
         cc = lambda s: M.cc_code(co, s)  # noqa: E731
         for m in range(1, last_month + 1):
-            s = M.SEASONALITY[m]
+            s = M.SEASONALITY[m] * growth
             # ---- Sales invoices + cost of goods sold ----
             gross_month = M.GROSS_SALES_MY_MONTH * scale * s
             n_inv = int(M.INVOICES_PER_MONTH * size * random.uniform(0.92, 1.08))
@@ -112,7 +115,7 @@ def generate(year, last_month, inject_errors):
             lines, total = [], 0.0
             for suffix, (dept, _, heads) in M.COST_CENTRES.items():
                 sal_gl, oncost_gl = M.PAYROLL_GL[dept]
-                sal = rnd(heads * M.AVG_MONTHLY_PAY_MYR * scale / size * random.uniform(0.97, 1.03))
+                sal = rnd(heads * M.AVG_MONTHLY_PAY_MYR * scale / size * growth ** 0.5 * random.uniform(0.97, 1.03))
                 on = rnd(sal * M.EMPLOYER_ONCOST)
                 lines += [(sal_gl, cc(suffix), sal), (oncost_gl, cc(suffix), on)]
                 total += sal + on
@@ -127,7 +130,7 @@ def generate(year, last_month, inject_errors):
             L.post(co, year, m, last_day(year, m), "PY", lines, f"Payroll {year}-{m:02d}")
             # ---- Supplier invoices ----
             for gl, suffixes, base, n in M.AP_SPEND:
-                month_total = base * scale * random.uniform(0.85, 1.15)
+                month_total = base * scale * growth ** 0.7 * random.uniform(0.85, 1.15)
                 parts = [random.lognormvariate(0, 0.5) for _ in range(max(1, round(n * size * random.uniform(0.9, 1.1))))]
                 psum = sum(parts)
                 for p in parts:
@@ -181,10 +184,18 @@ def generate(year, last_month, inject_errors):
           f"{', WITH injected errors (MY01, TH01)' if inject_errors else ''}  [{time.time() - t0:.0f}s]")
 
 
+def generate_all(year, last_month, inject_errors, history_years=2):
+    """Full prior years for forecasting history, then the current year to last_month."""
+    for y in range(year - history_years, year):
+        generate(y, 12, False, growth=YEARLY_GROWTH ** (y - year))
+    generate(year, last_month, inject_errors)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--year", type=int, default=2026)
     p.add_argument("--last-month", type=int, default=11)
     p.add_argument("--inject-errors", action="store_true")
+    p.add_argument("--history-years", type=int, default=2, help="full prior years to generate")
     a = p.parse_args()
-    generate(a.year, a.last_month, a.inject_errors)
+    generate_all(a.year, a.last_month, a.inject_errors, a.history_years)

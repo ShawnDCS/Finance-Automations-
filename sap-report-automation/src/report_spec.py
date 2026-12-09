@@ -38,6 +38,7 @@ RECON_CELLS = {
 # ---------- filled by use() ----------
 NAME = TEMPLATE_VERSION = TEMPLATE_FILE = TITLE = SUMMARY_TITLE = SUMMARY_NOTE = KPI_LABEL = None
 DEPARTMENTS, REPORT_ROWS, SUMMARY_HEADERS, DATA_LINES = [], [], [], []
+DASHBOARD_TILES, DASHBOARD_BARS = [], []
 OPERATING_PROFIT_ROW = None
 
 
@@ -51,7 +52,27 @@ def use(name: str = "basic"):
     g["SUMMARY_HEADERS"] = ["Report line", *DEPARTMENTS, "Total (month)", "YTD total"]
     g["DATA_LINES"] = [label for _, label, kind, _ in REPORT_ROWS if kind == "data"]
     g["OPERATING_PROFIT_ROW"] = next(r for r, label, _, _ in REPORT_ROWS if label == KPI_LABEL)
+    ratios = [label for _, label, kind, _ in REPORT_ROWS if kind == "ratio"]
+    g["DASHBOARD_TILES"] = getattr(mod, "DASHBOARD_TILES", [DATA_LINES[0], KPI_LABEL, *ratios])
+    g["DASHBOARD_BARS"] = getattr(mod, "DASHBOARD_BARS", DATA_LINES[1:])
     return mod
+
+
+def row_of(label: str) -> int:
+    return next(r for r, l, _, _ in REPORT_ROWS if l == label)
+
+
+def kind_of(label: str) -> str:
+    return next(k for _, l, k, _ in REPORT_ROWS if l == label)
+
+
+def calc_formula(c: str, expr, rows: dict) -> str:
+    """[(+1,'A'),(+1,'B'),…] -> =SUM(c1:c2) when contiguous and all +, else =cA-cB+…"""
+    refs = [rows[label] for _, label in expr]
+    if all(s == 1 for s, _ in expr) and refs == list(range(refs[0], refs[0] + len(refs))):
+        return f"=SUM({c}{refs[0]}:{c}{refs[-1]})"
+    parts = "".join(("+" if s == 1 else "-") + f"{c}{rows[label]}" for s, label in expr)
+    return "=" + parts.lstrip("+")
 
 
 def evaluate(line_totals: dict) -> dict:

@@ -2,6 +2,19 @@
 
 Record every change to code, template or mapping here: what, why, who approved.
 
+## [0.5.0] - 2026-12-09
+### Added
+- Forecast engine (`src/forecast.py`): Holt-Winters / Holt / run-rate by history length, 80% range,
+  3-month backtest; full-year outlook + rolling next 12 months; prior years read from the SAP source
+- Forecast sheet and Dashboard sheet (KPI tiles + 4 native Excel charts) added to every report from the spec
+  (`src/dashboard.py`); reports open on the Dashboard
+- New check "Forecast baseline and dashboard" (PASS, or WARN when under 24 months of history / skipped)
+- Mock SAP generators write 3 fiscal years (2024-2026) with growth; 2026 figures unchanged
+- `DASHBOARD_TILES` / `DASHBOARD_BARS` per spec; shared `calc_formula`, `row_of`, `kind_of` in report_spec
+### Changed
+- The finished workbook is saved from the same in-memory object after the self-check (re-opening with
+  openpyxl would drop charts)
+
 ## [0.4.0] - 2026-12-09
 ### Added
 - Desktop app (`app.py`, Tkinter) with report-type, company, period, data-folder and output-folder pickers,

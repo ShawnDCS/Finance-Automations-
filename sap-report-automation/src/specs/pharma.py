@@ -35,3 +35,8 @@ REPORT_ROWS = [
 ]
 
 KPI_LABEL = "Operating profit"
+
+# Dashboard: KPI tiles (any report rows) and the cost lines in the bar chart
+DASHBOARD_TILES = ["Net sales", "Operating profit", "Gross margin %", "Operating margin"]
+DASHBOARD_BARS = ["Selling & marketing", "Medical & regulatory affairs", "Research & development",
+                  "Distribution & logistics", "General & administrative", "Depreciation & amortisation"]

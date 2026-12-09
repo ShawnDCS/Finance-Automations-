@@ -52,6 +52,7 @@ The very first run on a machine takes about a minute longer while it installs it
 | All cost centres mapped | **New cost centre** | Ask finance which department → add to `mapping.xlsx` → re-run |
 | Departments match template columns | Mapping uses a department not on the template | Fix the mapping, or ask the owner to add a column |
 | Data sheet complete vs SAP | Follows from an unmapped account or cost centre | Fix the earlier check first |
+| Forecast baseline and dashboard (WARN) | Under 24 months of history, or prior-year SAP files missing | Report is still delivered. Add prior years to the SAP data folder for a seasonal forecast |
 | Template formulas reproduce pipeline numbers | Formula on the template broken / edited | Owner investigates. Don't send the report |
 
 **Never** fix numbers by hand in the output file. Fix the cause and re-run, so the next month works too.

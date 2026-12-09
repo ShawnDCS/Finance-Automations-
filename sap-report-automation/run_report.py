@@ -12,12 +12,17 @@ import logging
 import re
 import sys
 import traceback
+
+import pandas as pd
 from datetime import date, datetime
 from pathlib import Path
 
 from src import report_spec as spec
 from src.credentials import has_secret, required_secrets
+from src.dashboard import add_dashboard_sheet, add_forecast_sheet, finish_order
 from src.deliver import deliver, log_run
+from src.forecast import build_forecast
+from src.validate import Check
 from src.recalc_check import recalc_check
 from src.sap_source import get_source
 from src.transform import (build_data_rows, clean_balances, clean_line_items,
@@ -37,7 +42,7 @@ def find_root() -> Path:
 
 ROOT = find_root()          # the desktop app may point this at another project folder
 LAST_RUN = {"results": [], "crashed": []}
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 ICON = {"PASS": "OK  ", "WARN": "WARN", "FAIL": "FAIL"}
 
 
@@ -118,12 +123,20 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
              "currency": currency, "entity_name": comp.get("name", ""),
              "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
              "source": source.describe(), "validation_status": "PENDING"}
-    write_report(template, tmp_out, data_rows, cover, checks, exp_op)
+    wb = write_report(template, tmp_out, data_rows, cover, checks, exp_op)
+
+    # 4a. Forecast + dashboard (never blocks the report: problems show as WARN)
+    fc_cfg = settings.get("forecast", {})
+    if fc_cfg.get("enabled", True):
+        checks.append(add_forecast_and_dashboard(wb, cc, year, month, data_rows, settings,
+                                                 source, gl_map, cc_map, fc_cfg, log))
+    finish_order(wb)
+    wb.save(tmp_out)
 
     # 4b. Formula self-check on the finished file
     checks.append(recalc_check(tmp_out, settings["tolerance"]))
     status = overall_status(checks)
-    update_after_recalc(tmp_out, checks, status)
+    update_after_recalc(wb, tmp_out, checks, status)
 
     # 5. DELIVER + LOG
     dest = deliver(tmp_out, status, settings, ROOT)
@@ -140,6 +153,35 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
             "top_line": month_vals.get(first_line, 0.0),
             "kpi_month": exp_op[0], "kpi_ytd": exp_op[1], "status": status,
             "file": rel(dest), "path": dest}
+
+
+def add_forecast_and_dashboard(wb, cc, year, month, data_rows, settings, source,
+                               gl_map, cc_map, fc_cfg, log) -> Check:
+    """Loads prior years from SAP for history, builds the forecast, adds both sheets."""
+    name = "Forecast baseline and dashboard"
+    try:
+        frames, loaded = [data_rows], []
+        for y in range(year - int(fc_cfg.get("history_years", 2)), year):
+            try:
+                hist = clean_line_items(source.get_line_items(cc, y, 12))
+            except FileNotFoundError:
+                continue
+            if len(hist):
+                frames.append(build_data_rows(map_pl(hist, gl_map, cc_map, settings["pl_gl_range"])))
+                loaded.append(str(y))
+        f = build_forecast(pd.concat(frames, ignore_index=True), year * 100 + month)
+        refs = add_forecast_sheet(wb, f, year)
+        add_dashboard_sheet(wb, refs, year)
+        bt = ", ".join(f"{k} {v:.1f}%" for k, v in f.backtest_mape.items() if v is not None)
+        detail = (f"{f.history_months} months of history (prior years: {', '.join(loaded) or 'none'}); "
+                  f"{f.method}; backtest error {bt or 'n/a'}")
+        log.info("Forecast: %s", detail)
+        return Check(name, "PASS" if f.history_months >= 24 else "WARN",
+                     detail if f.history_months >= 24 else
+                     detail + " - under 24 months, so seasonality is not modelled yet")
+    except Exception as e:  # noqa: BLE001 - the report itself is still valid
+        log.warning("Forecast/dashboard skipped: %s", e)
+        return Check(name, "WARN", f"Skipped: {e}")
 
 
 def main(argv=None):

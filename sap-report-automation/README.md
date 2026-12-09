@@ -43,12 +43,31 @@ that check shows WARN and Excel calculates the file when you open it.
 
 | Scenario | Setup | Run | Scale |
 |---|---|---|---|
-| **basic** (default) | `python setup_demo.py` | `python run_report.py --period 2026-11` | 1 company (MY01, MYR), 660 line items |
-| **pharma** | `python setup_demo.py --scenario pharma` | `python run_report.py --settings config/pharma/settings.json --period 2026-11 --company ALL` | Fictional *Meridian Pharma APAC*: 6 affiliates (MY, SG, TH, ID, PH, VN), 6 currencies, 126 cost centres, ~485k line items |
+| **basic** (default) | `python setup_demo.py` | `python run_report.py --period 2026-11` | 1 company (MY01, MYR), 2024-2026 (~2,100 line items) |
+| **pharma** | `python setup_demo.py --scenario pharma` | `python run_report.py --settings config/pharma/settings.json --period 2026-11 --company ALL` | Fictional *Meridian Pharma APAC*: 6 affiliates (MY, SG, TH, ID, PH, VN), 6 currencies, 126 cost centres, 2024-2026 (~1.5M line items, ~146 MB) |
 
 Add `--inject-errors` to either setup to see blocked reports. In the pharma run, problems are planted in
 MY01 and TH01 only: those two go to `output/pharma/failed/`, and the other four affiliates still deliver.
 `--company MY01` runs a single affiliate. A multi-company run ends with a summary table in the log.
+
+### Dashboard and forecast (in every report)
+
+Each report now opens on a **Dashboard** sheet and includes a **Forecast** sheet, both generated from the
+report pack's spec, so they work for every pack without changing finance's template.
+
+| Sheet | Contents |
+|---|---|
+| Dashboard | 4 KPI tiles (month, YTD, full-year outlook, vs prior year) and 4 native Excel charts: top line actual vs forecast, KPI with 80% range, KPI by department, operating expenses by line. All linked by formula to P&L Summary / Forecast |
+| Forecast | Full-year outlook per report line (actual YTD + forecast rest of year vs prior year), next 12 months, and the monthly trend table behind the charts. Method and backtest error stated at the top |
+
+**Forecast method** (`src/forecast.py`, no extra libraries): Holt-Winters with 12-month seasonality and damped
+trend when 24+ months of history exist; Holt (trend only) for 6-23 months; run-rate below that. Parameters by
+grid search on one-step errors; 80% range from the model error; backtest holds out the last 3 months. History =
+prior fiscal years read from the same SAP source (`forecast.history_years` in settings, default 2). It's a
+**statistical baseline** from actuals only, to sit next to finance's own forecast, not to replace it.
+The forecast never blocks a report: problems show as WARN on the Checks sheet.
+
+Tiles and cost bars per report type: `DASHBOARD_TILES` / `DASHBOARD_BARS` in `src/specs/<name>.py`.
 
 ### Desktop app (Mac now, Windows later)
 
