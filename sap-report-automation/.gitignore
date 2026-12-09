@@ -11,3 +11,4 @@ dist/
 *.spec
 *.app/
 Finance Report Automation/
+mock_sap/group_exports/

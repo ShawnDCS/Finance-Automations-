@@ -46,7 +46,22 @@ that check shows WARN and Excel calculates the file when you open it.
 | **basic** (default) | `python setup_demo.py` | `python run_report.py --period 2026-11` | 1 company (MY01, MYR), 2024-2026 (~2,100 line items) |
 | **pharma** | `python setup_demo.py --scenario pharma` | `python run_report.py --settings config/pharma/settings.json --period 2026-11 --company ALL` | Fictional *Meridian Pharma APAC*: 6 affiliates (MY, SG, TH, ID, PH, VN), 6 currencies, 126 cost centres, 2024-2026 (~1.5M line items, ~146 MB) |
 
-Add `--inject-errors` to either setup to see blocked reports. In the pharma run, problems are planted in
+| **group** | `python setup_demo.py --scenario group` | `python run_report.py --settings config/group/settings.json --period 2026-11 --company ALL` | Fictional *Meridian Pharma Group*: 10 affiliates (+ AU, JP, CN, IN), 10 currencies, **20 years** (2007 - Nov 2026), full books, P&L to net profit, ~4.5M line items (~420 MB) |
+
+**Group scenario - the full stress test.** The generator (`mock_sap/generate_group_data.py`, ~40 s) writes the
+whole set of books: sales, gross-to-net, COGS, inventory purchases, payroll and payment, supplier invoices and
+payment runs, customer receipts, rebate settlement, capex, depreciation, restructuring, interest, FX, income tax
+and tax payments, opening capital. Plus SAP-style reference files: `T001` (company codes with go-live dates),
+`TCURR` (monthly FX to USD), `SKAT`, `CSKS`, `BUDGET_<year>` (plan data for a later budget-vs-actual), and
+`EVENTS.csv` - the story built into the numbers (financial crisis 2008-09, patent cliff 2016, oncology launch
+2018, COVID 2020, vaccine surge 2021-22, restructurings and an impairment). Affiliates go live over time, and
+`--company ALL` only includes those live in the period.
+
+`python tools/stress_test.py --months 2020` runs every year-end 2007-2026 plus every month of 2020 for all live
+affiliates and writes `output/group/Stress_Test_Results.xlsx` (results, checks, forecast accuracy by year next to
+the business events, every run, full-year trend by affiliate).
+
+Add `--inject-errors` to any setup to see blocked reports. In the pharma run, problems are planted in
 MY01 and TH01 only: those two go to `output/pharma/failed/`, and the other four affiliates still deliver.
 `--company MY01` runs a single affiliate. A multi-company run ends with a summary table in the log.
 

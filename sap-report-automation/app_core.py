@@ -137,10 +137,13 @@ def create_demo_data(root: Path, spec: str, inject_errors: bool, q: queue.Queue)
                     sys.path.insert(0, str(root / sub))
             with contextlib.redirect_stdout(buf):
                 importlib.import_module("make_template").build(spec)
-                importlib.import_module("make_mapping").build("pharma" if spec == "pharma" else "basic")
-                gen = importlib.import_module(
-                    "generate_pharma_data" if spec == "pharma" else "generate_mock_data")
-                gen.generate_all(2026, 11, inject_errors)
+                importlib.import_module("make_mapping").build(spec if spec in ("pharma", "group") else "basic")
+                if spec == "group":          # 20 years, ~4.5M line items: about 40 seconds
+                    importlib.import_module("generate_group_data").generate(inject_errors=inject_errors)
+                else:
+                    gen = importlib.import_module(
+                        "generate_pharma_data" if spec == "pharma" else "generate_mock_data")
+                    gen.generate_all(2026, 11, inject_errors)
             for line in buf.getvalue().splitlines():
                 q.put(("log", line))
             code = 0

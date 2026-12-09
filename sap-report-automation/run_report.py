@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import sys
+import time
 import traceback
 
 import pandas as pd
@@ -42,7 +43,8 @@ def find_root() -> Path:
 
 ROOT = find_root()          # the desktop app may point this at another project folder
 LAST_RUN = {"results": [], "crashed": []}
-__version__ = "0.5.1"
+LAST_FORECAST = {}          # company -> forecast metrics of the latest run (for stress tests / app)
+__version__ = "0.6.0"
 ICON = {"PASS": "OK  ", "WARN": "WARN", "FAIL": "FAIL"}
 
 
@@ -87,6 +89,8 @@ def companies_from(settings: dict) -> dict:
 
 def run_company(cc, comp, year, month, period, settings, source, stamp, log):
     """Run the full pipeline for one company code. Returns a summary dict."""
+    t_start = time.perf_counter()
+    LAST_FORECAST.pop(cc, None)
     currency = comp["currency"]
     log.info("--- %s %s (%s) ---", cc, comp.get("name", ""), currency)
 
@@ -149,9 +153,15 @@ def run_company(cc, comp, year, month, period, settings, source, stamp, log):
                              "kpi_month": exp_op[0], "kpi_ytd": exp_op[1],
                              "failed_checks": [c.name for c in checks if c.status == "FAIL"]})
     first_line = spec.DATA_LINES[0]
+    ytd_vals = spec.evaluate(data_rows[data_rows["Period"] <= year * 100 + month]
+                             .groupby("Report line")["Amount"].sum().to_dict())
     return {"company": cc, "currency": currency, "lines": len(raw_items),
             "top_line": month_vals.get(first_line, 0.0),
             "kpi_month": exp_op[0], "kpi_ytd": exp_op[1], "status": status,
+            "month_vals": month_vals, "ytd_vals": ytd_vals,
+            "checks": {c.name: c.status for c in checks},
+            "forecast": LAST_FORECAST.get(cc, {}),
+            "seconds": round(time.perf_counter() - t_start, 2),
             "file": rel(dest), "path": dest}
 
 
@@ -170,6 +180,9 @@ def add_forecast_and_dashboard(wb, cc, year, month, data_rows, settings, source,
                 frames.append(build_data_rows(map_pl(hist, gl_map, cc_map, settings["pl_gl_range"])))
                 loaded.append(str(y))
         f = build_forecast(pd.concat(frames, ignore_index=True), year * 100 + month)
+        LAST_FORECAST[cc] = {"months": f.history_months, "method": f.method,
+                             "bt_top": f.backtest_mape.get(spec.DATA_LINES[0]),
+                             "bt_kpi": f.backtest_mape.get(spec.KPI_LABEL)}
         refs = add_forecast_sheet(wb, f, year)
         add_dashboard_sheet(wb, refs, year, currency)
         bt = ", ".join(f"{k} {v:.1f}%" for k, v in f.backtest_mape.items() if v is not None)
@@ -218,13 +231,14 @@ def main(argv=None):
 
     comps = companies_from(settings)
     wanted = (a.company or settings.get("company_code") or next(iter(comps))).upper()
-    if wanted == "ALL":
-        targets = list(comps)
-    elif wanted in comps:
-        targets = [wanted]
+    if wanted == "ALL":                       # only companies already live in that period
+        targets = [cc for cc, c in comps.items() if c.get("go_live", "0000-00") <= a.period]
     else:
-        print(f"Unknown company '{wanted}'. Known: {', '.join(comps)} or ALL")
-        return 2
+        targets = [w.strip() for w in wanted.split(",") if w.strip()]
+        unknown = [t for t in targets if t not in comps]
+        if unknown:
+            print(f"Unknown company {unknown}. Known: {', '.join(comps)} or ALL")
+            return 2
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     log = setup_logging(settings, stamp)

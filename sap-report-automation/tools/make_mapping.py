@@ -16,7 +16,24 @@ from openpyxl.styles import Font, PatternFill
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTS = {"basic": ROOT / "config" / "mapping.xlsx",
-        "pharma": ROOT / "config" / "pharma" / "mapping.xlsx"}
+        "pharma": ROOT / "config" / "pharma" / "mapping.xlsx",
+        "group": ROOT / "config" / "group" / "mapping.xlsx"}
+
+GROUP_GL_MAPPING = [
+    (400000, 449999, "Gross sales", -1, "Gross invoiced sales, all channels"),
+    (450000, 499999, "Gross-to-net deductions", 1, "Rebates, chargebacks, returns, trade discounts"),
+    (500000, 599999, "Cost of goods sold", 1, "Standard cost, PPV, expiry write-offs, inbound freight"),
+    (610000, 619999, "Selling & marketing", 1, "Field force, incentives, HCP engagement, samples, promotion"),
+    (620000, 629999, "Medical & regulatory affairs", 1, "Medical affairs, registrations, pharmacovigilance"),
+    (630000, 639999, "Research & development", 1, "Local clinical trials, investigators, CROs"),
+    (640000, 649999, "Distribution & logistics", 1, "3PL, cold chain, outbound freight, supply chain staff"),
+    (650000, 659999, "General & administrative", 1, "Finance, HR, IT, legal, rent, insurance"),
+    (660000, 669999, "Depreciation & amortisation", 1, "PPE depreciation, software amortisation"),
+    (670000, 679999, "Restructuring & one-off items", 1, "Restructuring programmes, impairments"),
+    (710000, 719999, "Net finance costs", 1, "Intercompany loan interest less deposit interest"),
+    (720000, 729999, "Foreign exchange (gain)/loss", 1, "Revaluation of foreign-currency balances"),
+    (800000, 899999, "Income tax expense", 1, "Current income tax"),
+]
 
 # Pharma affiliate chart of accounts -> report lines (agreed with finance)
 PHARMA_GL_MAPPING = [
@@ -74,10 +91,10 @@ def sheet(wb, title, headers, rows, widths):
 
 
 def build(scenario="basic"):
-    if scenario == "pharma":
+    if scenario in ("pharma", "group"):
         sys.path.insert(0, str(ROOT / "mock_sap"))
-        import pharma_master as M
-        gl_rows = PHARMA_GL_MAPPING
+        M = __import__("pharma_master" if scenario == "pharma" else "group_master")
+        gl_rows = PHARMA_GL_MAPPING if scenario == "pharma" else GROUP_GL_MAPPING
         cc_rows = [(M.cc_code(co, s), d[0], f"{co} {d[1]}")
                    for co in M.COMPANIES for s, d in M.COST_CENTRES.items()]
     else:

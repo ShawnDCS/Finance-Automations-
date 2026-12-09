@@ -1,0 +1,85 @@
+{
+  "report_name": "Group_PL",
+  "report_spec": "group",
+  "group_name": "Meridian Pharma Group (fictional)",
+  "company_code": "ALL",
+  "companies": {
+    "MY01": {
+      "name": "Meridian Pharma (Malaysia) Sdn Bhd",
+      "currency": "MYR",
+      "go_live": "2007-01"
+    },
+    "SG01": {
+      "name": "Meridian Pharma Singapore Pte Ltd",
+      "currency": "SGD",
+      "go_live": "2007-01"
+    },
+    "TH01": {
+      "name": "Meridian Pharma (Thailand) Co Ltd",
+      "currency": "THB",
+      "go_live": "2007-01"
+    },
+    "AU01": {
+      "name": "Meridian Pharma Australia Pty Ltd",
+      "currency": "AUD",
+      "go_live": "2007-01"
+    },
+    "JP01": {
+      "name": "Meridian Pharma Japan KK",
+      "currency": "JPY",
+      "go_live": "2007-01"
+    },
+    "ID01": {
+      "name": "PT Meridian Pharma Indonesia",
+      "currency": "IDR",
+      "go_live": "2009-01"
+    },
+    "PH01": {
+      "name": "Meridian Pharma Philippines Inc",
+      "currency": "PHP",
+      "go_live": "2010-07"
+    },
+    "CN01": {
+      "name": "Meridian Pharma (Shanghai) Co Ltd",
+      "currency": "CNY",
+      "go_live": "2011-01"
+    },
+    "IN01": {
+      "name": "Meridian Pharma India Pvt Ltd",
+      "currency": "INR",
+      "go_live": "2013-04"
+    },
+    "VN01": {
+      "name": "Meridian Pharma Vietnam Co Ltd",
+      "currency": "VND",
+      "go_live": "2015-01"
+    }
+  },
+  "pl_gl_range": [
+    400000,
+    899999
+  ],
+  "source": {
+    "type": "file_export",
+    "folder": "mock_sap/group_exports",
+    "line_items_file": "FAGLL03_{year}.csv",
+    "balances_file": "FAGLB03_{year}.csv",
+    "column_map": {},
+    "secrets": []
+  },
+  "template": "templates/Group_Affiliate_PL_Template_v1.xlsx",
+  "mapping": "config/group/mapping.xlsx",
+  "output_dir": "output/group",
+  "raw_dir": "data/raw/group",
+  "log_dir": "logs",
+  "tolerance": 1.0,
+  "forecast": {
+    "enabled": true,
+    "history_years": 3
+  },
+  "delivery": {
+    "mode": "local",
+    "open_after_run": false,
+    "email_to": []
+  }
+}

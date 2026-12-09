@@ -2,6 +2,18 @@
 
 Record every change to code, template or mapping here: what, why, who approved.
 
+## [0.6.0] - 2026-12-09
+### Added
+- Group scenario "Meridian Pharma Group": 10 affiliates, 10 currencies, 20 years (2007 - Nov 2026), ~4.5M
+  line items of full books (cash, AR/AP settlement, inventory, capex, restructuring, interest, FX, tax), plus
+  T001, TCURR, SKAT, CSKS, BUDGET and EVENTS files (`mock_sap/generate_group_data.py`, `group_master.py`)
+- `group` spec: P&L to net profit (finance costs, FX, profit before tax, tax, effective tax rate); template,
+  mapping (13 GL ranges, 210 cost centres), settings with 3 years of forecast history
+- Company go-live dates (`go_live` in settings): `--company ALL` only runs affiliates live in the period;
+  `--company MY01,JP01` lists
+- `tools/stress_test.py`: runs many periods x companies and writes a formatted Stress_Test_Results.xlsx
+- Per-company run metrics (timing, checks, forecast accuracy, YTD values) for the stress test and app
+
 ## [0.5.1] - 2026-12-09
 ### Changed - report layout and readability
 - Dashboard: amounts auto-scaled to k / m / bn (tiles and axes), Arial in charts, 11pt chart titles that no
