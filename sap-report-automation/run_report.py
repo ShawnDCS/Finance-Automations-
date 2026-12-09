@@ -44,7 +44,7 @@ def find_root() -> Path:
 ROOT = find_root()          # the desktop app may point this at another project folder
 LAST_RUN = {"results": [], "crashed": []}
 LAST_FORECAST = {}          # company -> forecast metrics of the latest run (for stress tests / app)
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 ICON = {"PASS": "OK  ", "WARN": "WARN", "FAIL": "FAIL"}
 
 
@@ -221,7 +221,7 @@ def main(argv=None):
         print(f"Settings file not found: {settings_path}")
         return 2
     settings = json.loads(settings_path.read_text())
-    spec.use(settings.get("report_spec", "basic"))
+    spec.use(settings.get("report_spec", "basic"), extra_dirs=[ROOT / "src" / "specs"])
     if a.source_folder:
         settings["source"]["folder"] = a.source_folder      # absolute paths win over ROOT
     if a.output_dir:

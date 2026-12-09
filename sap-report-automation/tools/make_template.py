@@ -52,7 +52,7 @@ def calc_formula(c, expr, rows):
 
 
 def build(spec_name: str):
-    spec.use(spec_name)
+    spec.use(spec_name, extra_dirs=[ROOT / "src" / "specs"])
     out = ROOT / "templates" / spec.TEMPLATE_FILE
     wb = Workbook()
 

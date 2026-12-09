@@ -8,6 +8,9 @@ Cell positions on Cover / Checks / Data are shared by every spec (defined below)
 If finance changes a template layout, update its spec file and bump TEMPLATE_VERSION.
 """
 import importlib
+import importlib.util
+import sys
+from pathlib import Path
 
 # ---------- shared by every spec ----------
 SHEETS = ["Cover", "P&L Summary", "Checks", "Data"]
@@ -42,9 +45,28 @@ DASHBOARD_TILES, DASHBOARD_BARS = [], []
 OPERATING_PROFIT_ROW = None
 
 
-def use(name: str = "basic"):
+def _load(name: str, extra_dirs=()):
+    """Import src/specs/<name>.py. Inside a packaged app the bundled copy may be older than the
+    project folder, so the project folder's spec files win when given (extra_dirs) and are also the
+    fallback: a new report type then works without rebuilding the app."""
+    dirs = [Path(d) for d in extra_dirs] + [Path(p) / "src" / "specs" for p in sys.path if p]
+    for d in dirs:
+        f = d / f"{name}.py"
+        if f.is_file():
+            mod_spec = importlib.util.spec_from_file_location(f"report_specs_{name}", f)
+            mod = importlib.util.module_from_spec(mod_spec)
+            mod_spec.loader.exec_module(mod)
+            return mod
+    try:
+        return importlib.import_module(f"src.specs.{name}")
+    except ImportError:
+        known = sorted({f.stem for d in dirs if d.is_dir() for f in d.glob("*.py") if f.stem != "__init__"})
+        raise ImportError(f"Report type '{name}' not found. Available: {', '.join(known) or 'none'}") from None
+
+
+def use(name: str = "basic", extra_dirs=()):
     """Activate a spec by name (src/specs/<name>.py)."""
-    mod = importlib.import_module(f"src.specs.{name}")
+    mod = _load(name, extra_dirs)
     g = globals()
     for key in ("NAME", "TEMPLATE_VERSION", "TEMPLATE_FILE", "TITLE", "SUMMARY_TITLE",
                 "SUMMARY_NOTE", "DEPARTMENTS", "REPORT_ROWS", "KPI_LABEL"):

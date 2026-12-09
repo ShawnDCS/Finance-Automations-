@@ -25,10 +25,14 @@ fi
 
 echo "2/3 Building the app (1-3 minutes)..."
 rm -rf build dist "$APP.app"
+# every report type in src/specs is bundled (the app also reads them from this folder at run time)
+SPECS=()
+for f in src/specs/*.py; do
+  n=$(basename "$f" .py); [ "$n" = "__init__" ] || SPECS+=(--hidden-import "src.specs.$n")
+done
 pyinstaller --noconfirm --clean --log-level WARN --windowed --name "$APP" \
   --osx-bundle-identifier com.financeautomation.reports \
-  --hidden-import src.specs.basic --hidden-import src.specs.pharma \
-  --collect-submodules src \
+  "${SPECS[@]}" --collect-submodules src \
   app.py
 
 echo "3/3 Tidying up..."

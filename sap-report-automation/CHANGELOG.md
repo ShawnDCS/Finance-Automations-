@@ -2,6 +2,12 @@
 
 Record every change to code, template or mapping here: what, why, who approved.
 
+## [0.6.1] - 2026-12-09
+### Fixed
+- Desktop app: "No module named 'src.specs.group'". Report types are now read from the project folder
+  (`src/specs/*.py`) at run time, so a new report type works without rebuilding the app; the build scripts
+  also bundle every spec automatically. A missing report type now names the available ones.
+
 ## [0.6.0] - 2026-12-09
 ### Added
 - Group scenario "Meridian Pharma Group": 10 affiliates, 10 currencies, 20 years (2007 - Nov 2026), ~4.5M

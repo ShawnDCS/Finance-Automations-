@@ -11,7 +11,7 @@ python -m pip install -q -r requirements.txt pyinstaller
 if exist build rmdir /s /q build
 if exist dist rmdir /s /q dist
 pyinstaller --noconfirm --clean --log-level WARN --windowed --name "%APP%" ^
-  --hidden-import src.specs.basic --hidden-import src.specs.pharma ^
+  --hidden-import src.specs.basic --hidden-import src.specs.pharma --hidden-import src.specs.group ^
   --collect-submodules src app.py
 if exist "%APP%" rmdir /s /q "%APP%"
 move "dist\%APP%" "%APP%" >nul
